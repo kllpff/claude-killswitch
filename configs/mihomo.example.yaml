@@ -1,0 +1,85 @@
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+external-controller: 127.0.0.1:9090
+secret: ""
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://dns.google/dns-query
+  proxy-server-nameserver:
+    - https://1.1.1.1/dns-query
+    - https://dns.google/dns-query
+
+proxies:
+  - name: "proxy302-us"
+    type: http
+    server: "us.proxy302.com"
+    port: 2222
+    username: "u"
+    password: "p"
+    tls: false
+
+  - name: "proxy302-stable"
+    type: http
+    server: "proxy.proxy302.com"
+    port: 2222
+    username: "u"
+    password: "p"
+    tls: false
+
+proxy-groups:
+  - name: "CLAUDE"
+    type: fallback
+    proxies:
+      - "proxy302-us"
+      - "proxy302-stable"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 60
+
+  - name: "AISTUDIO"
+    type: fallback
+    proxies:
+      - "proxy302-us"
+      - "proxy302-stable"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 60
+
+rules:
+  - DOMAIN-SUFFIX,claude.ai,CLAUDE
+  - DOMAIN-SUFFIX,claude.com,CLAUDE
+  - DOMAIN-SUFFIX,claudeusercontent.com,CLAUDE
+  - DOMAIN-SUFFIX,anthropic.com,CLAUDE
+  - DOMAIN-KEYWORD,claude,CLAUDE
+
+  # Google AI Studio (Gemini) — тоже через Proxy302.
+  - DOMAIN-SUFFIX,aistudio.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,generativelanguage.googleapis.com,AISTUDIO
+  - DOMAIN-SUFFIX,aiplatform.googleapis.com,AISTUDIO
+  - DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,AISTUDIO
+  - DOMAIN-SUFFIX,accounts.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,myaccount.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,ogs.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,www.googleapis.com,AISTUDIO
+  - DOMAIN-SUFFIX,www.gstatic.com,AISTUDIO
+  - DOMAIN-SUFFIX,ssl.gstatic.com,AISTUDIO
+  - DOMAIN-SUFFIX,fonts.gstatic.com,AISTUDIO
+  - DOMAIN-SUFFIX,fonts.googleapis.com,AISTUDIO
+  - DOMAIN-SUFFIX,lh3.googleusercontent.com,AISTUDIO
+
+  # Всё, что не Claude и не AI Studio, идёт напрямую. Это НЕ фолбэк для Claude.
+  - MATCH,DIRECT

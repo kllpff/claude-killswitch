@@ -67,6 +67,12 @@ Chrome DoH → обёртка `claude` → `verify.sh` → fail-closed тест�
 - Существующие компоненты не перезаписывай: остановись и согласуй.
 - Телефон/Tailscale-путь (runbook §17) — только по явной просьбе.
 
+## Опционально: Google AI Studio / Gemini
+
+Если пользователь просит Gemini/AI Studio тоже через Proxy302 — добавь группу
+`AISTUDIO` и правила из `configs/mihomo.example.yaml` (блок «Google AI Studio /
+Gemini»). Это отдельная группа; `MATCH,DIRECT` для остального не трогай.
+
 ## Готово, когда
 
 `$APP_DIR/verify.sh` показывает `sni`/`dns-local`/`mihomo` = `running`, оба

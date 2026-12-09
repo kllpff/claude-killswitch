@@ -65,14 +65,17 @@ rules:
   - DOMAIN-SUFFIX,anthropic.com,CLAUDE
   - DOMAIN-KEYWORD,claude,CLAUDE
 
-  # Google AI Studio (Gemini) — тоже через Proxy302.
+  # Google AI Studio / Gemini — тоже через Proxy302.
   - DOMAIN-SUFFIX,aistudio.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,gemini.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,bard.google.com,AISTUDIO
   - DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com,AISTUDIO
   - DOMAIN-SUFFIX,generativelanguage.googleapis.com,AISTUDIO
   - DOMAIN-SUFFIX,aiplatform.googleapis.com,AISTUDIO
   - DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,AISTUDIO
   - DOMAIN-SUFFIX,accounts.google.com,AISTUDIO
   - DOMAIN-SUFFIX,myaccount.google.com,AISTUDIO
+  - DOMAIN-SUFFIX,consent.google.com,AISTUDIO
   - DOMAIN-SUFFIX,ogs.google.com,AISTUDIO
   - DOMAIN-SUFFIX,www.googleapis.com,AISTUDIO
   - DOMAIN-SUFFIX,www.gstatic.com,AISTUDIO

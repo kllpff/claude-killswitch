@@ -3,6 +3,24 @@
 Документация и runbook для fail-closed контура Claude на macOS: Claude-трафик
 уходит только через Proxy302, без DIRECT-фолбэка.
 
+> **Агенту:** начни с [`AGENTS.md`](AGENTS.md) — там порядок чтения, стоп-условия
+> и критерии готовности. Дальше — `runbooks/RULES.md` и
+> `runbooks/claude-killswitch-macos.md`.
+
+## Клонирование на новую машину
+
+```sh
+git clone https://github.com/kllpff/claude-killswitch.git
+cd claude-killswitch
+```
+
+Без git (если macOS просит Command Line Tools):
+
+```sh
+mkdir -p ~/claude-killswitch && cd ~/claude-killswitch
+curl -L https://github.com/kllpff/claude-killswitch/archive/refs/heads/main.tar.gz | tar xz --strip-components=1
+```
+
 ## Что внутри
 
 - `runbooks/claude-killswitch-macos.md` — пошаговый runbook для OpenCode на

@@ -28,6 +28,10 @@ curl -L https://github.com/kllpff/claude-killswitch/archive/refs/heads/main.tar.
   `/etc/resolver`, Chrome DoH, проверки и откат.
 - `runbooks/RULES.md` — инварианты контура.
 - `runbooks/verify.sh` — быстрая проверка демонов, DNS и выходного IP.
+- `runbooks/cleanup-macos.md` — сценарий полной локальной чистки Claude/Anthropic
+  для агента (триггер: «запусти сценарий чистки»).
+- `runbooks/clean-claude.sh` — скрипт чистки: dry-run, бэкап, удаление хвостов
+  Claude Code/Desktop, Keychain и опционально cookies Chrome.
 - `docs/claude-guide.html` — исходник PDF-памятки.
 - `docs/Claude-гайд.pdf` — готовая PDF-памятка.
 - `docs/orca-incy-notes.md` — заметки по Orca, incy и удалённой связке.
@@ -58,6 +62,28 @@ Claude должен упасть, а не уйти напрямую.
 2. Заполни env-файл кредами.
 3. Выполни preflight и установку по шагам.
 4. Запусти `runbooks/verify.sh`.
+
+## Сценарий очистки
+
+Если нужно снести локальные хвосты Claude/Anthropic — не трогая контур
+killswitch — используй отдельный сценарий:
+
+```bash
+bash runbooks/clean-claude.sh --dry-run
+bash runbooks/clean-claude.sh --yes
+```
+
+Полная чистка, включая `~/.claude` и cookies Chrome:
+
+```bash
+bash runbooks/clean-claude.sh --yes --full --chrome
+```
+
+По умолчанию сохраняются скиллы и настройки Claude Code, а перед удалением
+делается бэкап в `~/Downloads/claude-cleanup-backup-*`. Подробности и порядок
+действий для агента — в [`runbooks/cleanup-macos.md`](runbooks/cleanup-macos.md).
+
+Это очистка локальных данных, а не способ обойти бан или блокировку аккаунта.
 
 ## Ветка
 

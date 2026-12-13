@@ -1,3 +1,8 @@
+# Пример конфига mihomo для fail-closed контура Claude.
+# Провайдер не зашит: подойдёт любой HTTP CONNECT-прокси с Basic auth.
+# Замените __PROXY_*__ на значения вашей линии (они же лежат в
+# ~/.config/claude-proxy/env.sh). Реальные креды в git не коммитить.
+
 mixed-port: 7890
 allow-lan: false
 mode: rule
@@ -25,36 +30,40 @@ dns:
     - https://dns.google/dns-query
 
 proxies:
-  - name: "proxy302-us"
+  - name: "proxy-primary"
     type: http
-    server: "us.proxy302.com"
+    server: "__PROXY_HOST__"
+    # Порт вашего прокси (2222 — типичный пример, не обязательный).
     port: 2222
-    username: "u"
-    password: "p"
+    username: "__PROXY_USER__"
+    password: "__PROXY_PASS__"
     tls: false
 
-  - name: "proxy302-stable"
+  # Второй хост того же провайдера, если он есть.
+  # Если хост один — продублируйте proxy-primary под этим именем.
+  - name: "proxy-fallback"
     type: http
-    server: "proxy.proxy302.com"
+    server: "__PROXY_FALLBACK_HOST__"
+    # Тот же порт, что у primary.
     port: 2222
-    username: "u"
-    password: "p"
+    username: "__PROXY_USER__"
+    password: "__PROXY_PASS__"
     tls: false
 
 proxy-groups:
   - name: "CLAUDE"
     type: fallback
     proxies:
-      - "proxy302-us"
-      - "proxy302-stable"
+      - "proxy-primary"
+      - "proxy-fallback"
     url: "https://www.gstatic.com/generate_204"
     interval: 60
 
   - name: "AISTUDIO"
     type: fallback
     proxies:
-      - "proxy302-us"
-      - "proxy302-stable"
+      - "proxy-primary"
+      - "proxy-fallback"
     url: "https://www.gstatic.com/generate_204"
     interval: 60
 
@@ -65,7 +74,7 @@ rules:
   - DOMAIN-SUFFIX,anthropic.com,CLAUDE
   - DOMAIN-KEYWORD,claude,CLAUDE
 
-  # Google AI Studio / Gemini — тоже через Proxy302.
+  # Google AI Studio / Gemini — тоже через ваш прокси.
   - DOMAIN-SUFFIX,aistudio.google.com,AISTUDIO
   - DOMAIN-SUFFIX,gemini.google.com,AISTUDIO
   - DOMAIN-SUFFIX,bard.google.com,AISTUDIO

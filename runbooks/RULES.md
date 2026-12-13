@@ -1,4 +1,4 @@
-# Главное правило: Claude только через Proxy302
+# Главное правило: Claude только через ваш прокси
 
 ## Инвариант
 
@@ -6,16 +6,24 @@
 `claudeusercontent.com` и **все их поддомены** — должны резолвиться только в:
 
 - `127.0.0.1` — на этом Mac;
-- `100.65.19.113` — на телефоне через Tailscale (Mac's Tailscale IP).
+- `<TAILSCALE_IP>` — на телефоне через Tailscale (только если включён §17;
+  это Tailscale-IP **этого** Mac, а не чужой).
 
 Единственный выход для них — локальный SNI-прокси на Mac:
 
-```
-клиент -> 127.0.0.1:443 / 100.65.19.113:443
+```text
+клиент -> 127.0.0.1:443 [/ <TAILSCALE_IP>:443]
        -> SNI-прокси (sni-proxy.js)
-       -> HTTP CONNECT us.proxy302.com:2222
-       -> 198.65.51.31 (US, NTT America AS2914)
+       -> HTTP CONNECT $PROXY_FALLBACK_HOST:$PROXY_PORT
+       -> $EXPECTED_EXIT_IP
 ```
+
+`$PROXY_HOST`, `$PROXY_FALLBACK_HOST`, `$PROXY_PORT`, `$PROXY_USER`,
+`$PROXY_PASS`, `$EXPECTED_EXIT_IP` берутся из
+`~/.config/claude-proxy/env.sh` (шаблон — `configs/env.example.sh`). Подходит
+любой HTTP CONNECT-прокси с Basic auth и **статическим** выходным IP; Proxy302 —
+просто пример провайдера. SNI ходит через `PROXY_FALLBACK_HOST`; если у
+провайдера один хост — продублируй его в оба значения.
 
 ## Запрещено
 
@@ -25,7 +33,7 @@
 - Прописывать Claude-домены на публичный DNS (1.1.1.1, 8.8.8.8, роутер).
 - Включать DoH / Private DNS на устройствах, где открывается Claude.
 - Использовать для Claude другой прокси, VPN или прямой выход.
-- Менять `ANSWER_IP` на что-либо, кроме `127.0.0.1` / `100.65.19.113`.
+- Менять `ANSWER_IP` на что-либо, кроме `127.0.0.1` / Tailscale IP этого Mac.
 
 ## Kill-switch
 
@@ -33,7 +41,7 @@
 
 - DNS-сервер Claude-доменов недоступен → `ENOTFOUND`, не fallback на публичный DNS;
 - SNI-прокси недоступен → `connection refused`, не direct;
-- Proxy302 недоступен → SNI-прокси рвёт соединение, не direct;
+- прокси недоступен → SNI-прокси рвёт соединение, не direct;
 - Tailscale на телефоне выключен → нет DNS/маршрута до Mac, Claude не открывается.
 
 Проверено: при остановленном локальном DNS уникальный
@@ -48,9 +56,9 @@
 Ожидаемо:
 
 - `claude.ai -> 127.0.0.1`
-- `claude exit -> 198.65.51.31`
-- `other exit -> не 198.65.51.31`
-- `IPv6 claude -> 198.65.51.31` (через IPv4-mapped loopback) или fail,
+- `claude exit -> $EXPECTED_EXIT_IP` (оба пути: DNS/SNI и mihomo)
+- `other exit -> не $EXPECTED_EXIT_IP`
+- `IPv6 claude -> $EXPECTED_EXIT_IP` (через IPv4-mapped loopback) или fail,
   но **не** другой IP.
 
 ## Если меняется Tailscale IP Mac'а

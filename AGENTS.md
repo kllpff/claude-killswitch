@@ -28,18 +28,21 @@ LaunchDaemons killswitch. Для полного демонтажа контур�
    утечка реального IP.
 2. `runbooks/claude-killswitch-macos.md` — шаги установки. Читай целиком **до**
    первого действия.
-3. `configs/mihomo.example.yaml`, `configs/claude-settings.example.json` — образцы
+3. `configs/env.example.sh` — шаблон env; сюда попадают строка прокси и
+   `EXPECTED_EXIT_IP`. Реальные значения — только в локальной копии.
+4. `configs/mihomo.example.yaml`, `configs/claude-settings.example.json` — образцы
    конфигов.
-4. `runbooks/new-mac-prompt.md` — короткая обёртка-промпт; этот файл её заменяет.
+5. `runbooks/new-mac-prompt.md` — короткая обёртка-промпт; этот файл её заменяет.
 
 ## Цель
 
-Две независимые дорожки, обе заканчиваются на одном IP Proxy302:
+Две независимые дорожки, обе заканчиваются на одном выходном IP вашего прокси
+(`EXPECTED_EXIT_IP`):
 
 ```text
 Claude / Chrome / Claude Code
-  ├─ системный прокси 127.0.0.1:7890 → mihomo → CLAUDE → Proxy302
-  └─ DNS claude.* → 127.0.0.1:5354 → SNI-прокси :443 → Proxy302
+  ├─ системный прокси 127.0.0.1:7890 → mihomo → CLAUDE → ваш прокси
+  └─ DNS claude.* → 127.0.0.1:5354 → SNI-прокси :443 → ваш прокси
 ```
 
 **Fail-closed:** упал любой слой — Claude падает, а не идёт напрямую. Остальной
@@ -49,9 +52,9 @@ Claude / Chrome / Claude Code
 
 1. Проверь машину: `sw_vers`, `uname -m`, `whoami`, `id -u`. Нужна графическая
    сессия macOS (LaunchAgents грузятся в `gui/$(id -u)`).
-2. Попроси у пользователя **креды Proxy302 отдельным сообщением**. Подставь их
-   только в локальные файлы с правами `600`. Никогда не печатай креды в чат,
-   логи и историю shell.
+2. Попроси у пользователя **строку его прокси отдельным сообщением**: host, port,
+   user, pass и ожидаемый статический выходной IP. Подставь их только в локальные
+   файлы с правами `600`. Никогда не печатай креды в чат, логи и историю shell.
 3. Выполни preflight из runbook §3.
 
 **Стоп-условия** (остановись и спроси, не продолжай):
@@ -61,7 +64,7 @@ Claude / Chrome / Claude Code
   `/etc/resolver/*`;
 - `sudo` требует пароль, а ввести его не можешь → попроси пользователя выполнить
   `sudo -v` в терминале, откуда запущен агент;
-- прямой тест Proxy302 вернул не тот IP, что в `EXPECTED_EXIT_IP`.
+- прямой тест прокси вернул не тот IP, что в `EXPECTED_EXIT_IP`.
 
 ## Порядок работ
 
@@ -76,7 +79,8 @@ Chrome DoH → обёртка `claude` → `verify.sh` → fail-closed тест�
 
 ## Жёсткие правила
 
-- В группе `CLAUDE` только Proxy302. Никакого `DIRECT`, `VPN`, `REJECT`-фолбэка.
+- В группе `CLAUDE` только `proxy-primary`/`proxy-fallback` (ваши прокси).
+  Никакого `DIRECT`, `VPN`, `REJECT`-фолбэка.
 - `MATCH,DIRECT` оставь для всего, что не Claude.
 - `/etc/resolver` — только четыре Claude-домена, только `127.0.0.1:5354`.
 - Allowlist SNI-прокси не расширяй.
@@ -86,16 +90,16 @@ Chrome DoH → обёртка `claude` → `verify.sh` → fail-closed тест�
 
 ## Опционально: Google AI Studio / Gemini
 
-Если пользователь просит Gemini/AI Studio тоже через Proxy302 — добавь группу
+Если пользователь просит Gemini/AI Studio тоже через его прокси — добавь группу
 `AISTUDIO` и правила из `configs/mihomo.example.yaml` (блок «Google AI Studio /
 Gemini»). Это отдельная группа; `MATCH,DIRECT` для остального не трогай.
 
 ## Готово, когда
 
 `$APP_DIR/verify.sh` показывает `sni`/`dns-local`/`mihomo` = `running`, оба
-Claude-пути дают `EXPECTED_EXIT_IP`, прямой IP — другой. Затем пройдены
-fail-closed тесты (§16) и Definition of done (§20). Покажи **фактический вывод**
-команд, не пересказ.
+Claude-пути дают `EXPECTED_EXIT_IP`, прямой IP — другой, в конце
+`RESULT: all checks passed`. Затем пройдены fail-closed тесты (§16) и
+Definition of done (§20). Покажи **фактический вывод** команд, не пересказ.
 
 ## Частые грабли
 

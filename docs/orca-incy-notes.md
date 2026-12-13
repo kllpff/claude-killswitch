@@ -17,7 +17,7 @@ Orca Chat запускает Claude Code напрямую, не через ин�
 
 ```bash
 curl --noproxy '*' -sS https://claude.ai/cdn-cgi/trace
-# ip=198.65.51.31
+# ip=<IP вашего прокси>
 ```
 
 ## incy
@@ -40,8 +40,8 @@ incy перехватывает DNS (fake-IP `240.0.1.28`) и очищает с�
   Link; на Mac — Add Server → вставить ссылку.
 - **SSH worktrees**: Mac владеет UI, ПК — SSH target; на Mac Settings → SSH →
   Add Target.
-- Агенты выполняются на ПК, поэтому на ПК нужен свой выход через Proxy302:
-  локальный mihomo/Proxy302 или Mac как шлюз по Tailscale.
+- Агенты выполняются на ПК, поэтому на ПК нужен свой выход через прокси:
+  локальный mihomo или Mac как шлюз по Tailscale.
 
 ## Телефон
 

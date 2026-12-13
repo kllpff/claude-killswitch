@@ -2,11 +2,11 @@
 
 > **Куда это класть:** этот файл предназначен для AI-агента (OpenCode), запущенного **на другом Mac**. Не выполняй его на исходном Mac.
 >
-> **Креды:** в репозитории нет ни кред, ни IP, ни имён хостов. Пользователь даёт строку своего прокси отдельным сообщением. В шаблонах стоят заглушки `__PROXY_*__`; замени их только в локальных файлах. Не печатай креды в чат, логи и историю shell.
+> **Креды:** в репозитории нет ни кред, ни адресов, ни имён хостов. Пользователь даёт строку своего прокси отдельным сообщением. В шаблонах стоят заглушки `__PROXY_*__`; замени их только в локальных файлах. Не печатай креды в чат, логи и историю shell.
 >
 > **Главный принцип:** Claude должен ходить **только** через ваш HTTP CONNECT-прокси с Basic auth. Если прокси, DNS или SNI-прокси упали — Claude должен упасть, а не уйти напрямую. Никаких `DIRECT`-фолбэков для Claude.
 >
-> **Провайдер не зашит:** подойдёт любой HTTP CONNECT-прокси со статическим выходным IP. Proxy302 — просто пример провайдера; важно только заполнить `configs/env.example.sh` своими значениями.
+> **Провайдер не зашит:** подойдёт любой HTTP CONNECT-прокси с Basic auth. Proxy302 — просто пример провайдера. Ни адресов, ни кредов в репозитории нет: строку прокси и креды прикладывают при развёртывании, а выходной адрес определяется на месте.
 >
 > **Как выполнять:** все команды — в одной persistent shell-сессии. Если твой инструмент запускает новый shell на каждый блок, начинай блок с `source "$HOME/.config/claude-proxy/env.sh"` — там лежат переменные и пути.
 
@@ -14,17 +14,17 @@
 
 ## 0. Что строим
 
-Две независимые дорожки, обе заканчиваются на одном и том же выходном IP вашего прокси (`EXPECTED_EXIT_IP`):
+Две независимые дорожки, обе должны выходить через один и тот же прокси:
 
 ```text
 Claude.app / Chrome / Claude Code
   │
   ├─ системный HTTP(S)-прокси 127.0.0.1:7890
-  │     └─ mihomo → PROXY_HOST:PROXY_PORT → EXPECTED_EXIT_IP
+  │     └─ mihomo → PROXY_HOST:PROXY_PORT → прокси
   │
   └─ DNS для claude.ai / claude.com / anthropic.com / claudeusercontent.com
         └─ 127.0.0.1:5354 → SNI-прокси 127.0.0.1:443
-              └─ HTTP CONNECT → PROXY_HOST:PROXY_PORT → EXPECTED_EXIT_IP
+              └─ HTTP CONNECT → PROXY_FALLBACK_HOST:PROXY_PORT → прокси
 ```
 
 Зачем две:
@@ -40,15 +40,15 @@ Claude.app / Chrome / Claude Code
 
 ## 1. Жёсткие инварианты
 
-Нарушение любого пункта = утечка реального IP или VPN-IP.
+Нарушение любого пункта = утечка реального адреса или адреса VPN.
 
 1. В группе `CLAUDE` только `proxy-primary` и `proxy-fallback` (ваши прокси). **Никакого `DIRECT`, `VPN`, `REJECT`-фолбэка.**
 2. В `rules` все домены Claude идут в `CLAUDE`. Всё остальное — `MATCH,DIRECT`. Нельзя убирать `MATCH,DIRECT`, иначе весь трафик уйдёт в прокси; нельзя добавлять Claude в `DIRECT`.
 3. `/etc/resolver/{claude.ai,claude.com,anthropic.com,claudeusercontent.com}` указывает **только** на `127.0.0.1:5354`.
 4. Локальный DNS отдаёт для Claude-доменов **только** `127.0.0.1`, без AAAA.
-5. SNI-прокси принимает только `127.0.0.1`, `::1` и `100.64.0.0/10` (Tailscale). Не расширяй allowlist.
+5. SNI-прокси принимает только loopback, `::1` и диапазон Tailscale CGNAT. Не расширяй allowlist.
 6. SNI-прокси умеет ходить **только** в `PROXY_FALLBACK_HOST:PROXY_PORT` из env. При ошибке он рвёт клиентское соединение, а не идёт напрямую.
-7. Системный прокси — `127.0.0.1:7890`, не внешний IP.
+7. Системный прокси — `127.0.0.1:7890`, не внешний адрес.
 8. `ipv6: false` в mihomo. AAAA для Claude-доменов не выдаём.
 9. Нельзя включать Chrome/Firefox DoH: он обойдёт `/etc/resolver`.
 10. Креды лежат только в файлах с правами `600`. Не логировать.
@@ -61,8 +61,7 @@ Claude.app / Chrome / Claude Code
 
 - `PROXY_HOST`, `PROXY_PORT` — адрес и порт HTTP CONNECT-прокси из панели провайдера;
 - `PROXY_USER`, `PROXY_PASS` — креды этой линии;
-- `PROXY_FALLBACK_HOST` — второй хост, если провайдер его даёт; иначе тот же, что `PROXY_HOST`;
-- `EXPECTED_EXIT_IP` — статический выходной IP, который должен вернуть прямой тест §3.5.
+- `PROXY_FALLBACK_HOST` — второй хост, если провайдер его даёт; иначе тот же, что `PROXY_HOST`.
 
 Создай env-файл из шаблона (из корня репозитория) и заполни заглушки. Все последующие блоки могут его `source`-ить, даже если запускаются в новом shell.
 
@@ -73,18 +72,18 @@ cp configs/env.example.sh "$HOME/.config/claude-proxy/env.sh"
 chmod 600 "$HOME/.config/claude-proxy/env.sh"
 ```
 
-Теперь **замени все** `__PROXY_*__` и `__EXPECTED_EXIT_IP__` в файле `~/.config/claude-proxy/env.sh` на реальные значения через редактор агента. Не выводи файл в чат.
+Теперь **замени все** `__PROXY_*__` в файле `~/.config/claude-proxy/env.sh` на реальные значения через редактор агента. Не выводи файл в чат.
 
 Если в пароле есть `$`, `"`, `'` или `\`, используй правильное quoting (например, одинарные кавычки) и проверь, что после `source` значение не изменилось.
 
 ```bash
 source "$HOME/.config/claude-proxy/env.sh"
-case "$PROXY_HOST $PROXY_PORT $PROXY_USER $PROXY_PASS $EXPECTED_EXIT_IP" in
+case "$PROXY_HOST $PROXY_PORT $PROXY_USER $PROXY_PASS $PROXY_FALLBACK_HOST" in
   *__*) echo "FAIL: fill all placeholders in env.sh"; exit 1 ;;
 esac
 ```
 
-`EXPECTED_EXIT_IP` — это IP, который должен быть у **обоих** хостов прокси. Контур рассчитан на статический IP: если провайдер ротирует выход, проверка ниже будет мигать. Если прямой тест вернул другой IP, остановись и уточни у пользователя, какой IP считать эталонным. Не продолжай с «примерно таким» IP.
+Выходной адрес не задаём и не храним: он определяется в §3.5 запросом через прокси. Если провайдер отдаёт разные адреса на разные запросы, контур будет нестабилен — это ограничение провайдера, а не конфига.
 
 ---
 
@@ -147,49 +146,61 @@ echo "clean"
 
 ### 3.5. Проверка кред прокси напрямую
 
-Это самый важный тест. Если он не проходит, дальше идти нельзя.
+Это самый важный тест. Если он не проходит, дальше идти нельзя. Ожидаемый адрес
+заранее не задаём: проверяем, что прокси отвечает и что оба его хоста выходят в
+один и тот же адрес. Блок самодостаточен — переменные не переносятся между
+шеллами.
 
 ```bash
 source "$HOME/.config/claude-proxy/env.sh"
 unset NO_PROXY no_proxy
 
-curl -sS --max-time 30 \
+IP1="$(curl -sS --max-time 30 \
   --proxy "http://${PROXY_HOST}:${PROXY_PORT}" \
   --proxy-user "${PROXY_USER}:${PROXY_PASS}" \
-  https://claude.ai/cdn-cgi/trace | tee /tmp/proxy-primary.txt
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
 
-grep -qx "ip=${EXPECTED_EXIT_IP}" /tmp/proxy-primary.txt || {
-  echo "FAIL: ${PROXY_HOST} did not exit via ${EXPECTED_EXIT_IP}"
-  exit 1
-}
-```
-
-Повтори для fallback-хоста:
-
-```bash
-source "$HOME/.config/claude-proxy/env.sh"
-unset NO_PROXY no_proxy
-
-curl -sS --max-time 30 \
+IP2="$(curl -sS --max-time 30 \
   --proxy "http://${PROXY_FALLBACK_HOST}:${PROXY_PORT}" \
   --proxy-user "${PROXY_USER}:${PROXY_PASS}" \
-  https://claude.ai/cdn-cgi/trace | tee /tmp/proxy-fallback.txt
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
 
-grep -qx "ip=${EXPECTED_EXIT_IP}" /tmp/proxy-fallback.txt || {
-  echo "FAIL: ${PROXY_FALLBACK_HOST} did not exit via ${EXPECTED_EXIT_IP}"
-  exit 1
-}
+[ -n "$IP1" ] || { echo "FAIL: ${PROXY_HOST} did not return ip= (auth or line problem)"; exit 1; }
+[ -n "$IP2" ] || { echo "FAIL: ${PROXY_FALLBACK_HOST} did not return ip="; exit 1; }
+[ "$IP1" = "$IP2" ] || { echo "FAIL: proxy hosts exit through different addresses"; exit 1; }
+
+echo "OK: both proxy hosts respond and share one exit"
 ```
 
-Если один из хостов не отвечает или отдаёт другой IP — остановись. Не строй контур на «полуживом» прокси.
+Если один из хостов не отвечает или отдаёт другой адрес — остановись. Не строй контур на «полуживом» прокси. Конкретные адреса не печатай и не сохраняй.
 
 ### 3.6. Прямой интернет
 
 ```bash
-curl --noproxy '*' -sS --max-time 15 https://ipinfo.io/json
+source "$HOME/.config/claude-proxy/env.sh"
+unset NO_PROXY no_proxy
+
+PROXY_IP="$(curl -sS --max-time 30 \
+  --proxy "http://${PROXY_HOST}:${PROXY_PORT}" \
+  --proxy-user "${PROXY_USER}:${PROXY_PASS}" \
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
+
+DIRECT_IP="$(curl --noproxy '*' -sS --max-time 15 https://ipinfo.io/ip 2>/dev/null)"
+
+[ -n "$PROXY_IP" ] && [ -n "$DIRECT_IP" ] || {
+  echo "FAIL: cannot determine proxy or direct exit"
+  exit 1
+}
+
+[ "$PROXY_IP" != "$DIRECT_IP" ] || {
+  echo "FAIL: direct traffic already goes through the proxy (or proxy is dead)"
+  exit 1
+}
+
+echo "OK: direct traffic and proxy exit differ"
 ```
 
-Здесь должен быть **не** `EXPECTED_EXIT_IP` (это обычный IP машины). Если интернета нет — дальше нельзя.
+Если интернета нет — дальше нельзя.
 
 ---
 
@@ -245,14 +256,11 @@ dns:
   fake-ip-filter:
     - "*.lan"
     - "*.local"
-  default-nameserver:
-    - 1.1.1.1
-    - 8.8.8.8
   nameserver:
-    - https://1.1.1.1/dns-query
+    - https://cloudflare-dns.com/dns-query
     - https://dns.google/dns-query
   proxy-server-nameserver:
-    - https://1.1.1.1/dns-query
+    - https://cloudflare-dns.com/dns-query
     - https://dns.google/dns-query
 
 proxies:
@@ -298,7 +306,7 @@ chmod 600 "$HOME/.config/mihomo/config.yaml"
 
 Ожидаемо: конфиг валиден, без ошибок. Если пароль содержит `"`, `$`, `#` или другие спецсимволы YAML — не используй этот heredoc слепо: запиши файл через редактор агента и проверь синтаксис.
 
-Если в сети блокируются DoH-запросы к `1.1.1.1`/`8.8.8.8`, замени `nameserver` и `proxy-server-nameserver` на обычные `1.1.1.1` и `8.8.8.8`. Не оставляй Claude-домены на публичном DNS — это касается только DNS самого mihomo для выхода в ваш прокси.
+Если в сети блокируются DoH-запросы, замени `nameserver` и `proxy-server-nameserver` на обычные UDP-резолверы, которые работают в этой сети. Не оставляй Claude-домены на публичном DNS — это касается только DNS самого mihomo для выхода в ваш прокси.
 
 **Проверка глазами:** в группе `CLAUDE` нет `DIRECT`, а `MATCH,DIRECT` стоит **после** всех правил Claude.
 
@@ -361,17 +369,27 @@ nc -z 127.0.0.1 7890 || {
 source "$HOME/.config/claude-proxy/env.sh"
 unset NO_PROXY no_proxy
 
+PROXY_IP="$(curl -sS --max-time 30 \
+  --proxy "http://${PROXY_HOST}:${PROXY_PORT}" \
+  --proxy-user "${PROXY_USER}:${PROXY_PASS}" \
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
+
+[ -n "$PROXY_IP" ] || { echo "FAIL: proxy probe failed"; exit 1; }
+
+MIHOMO_IP=""
 for i in $(seq 1 10); do
-  curl -sS --max-time 20 -x http://127.0.0.1:7890 \
-    https://claude.ai/cdn-cgi/trace | tee /tmp/mihomo-trace.txt
-  grep -qx "ip=${EXPECTED_EXIT_IP}" /tmp/mihomo-trace.txt && break
+  MIHOMO_IP="$(curl -sS --max-time 20 -x http://127.0.0.1:7890 \
+    https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
+  [ "$MIHOMO_IP" = "$PROXY_IP" ] && break
   sleep 1
 done
 
-grep -qx "ip=${EXPECTED_EXIT_IP}" /tmp/mihomo-trace.txt || {
-  echo "FAIL: mihomo Claude path did not use ${PROXY_HOST}"
+[ "$MIHOMO_IP" = "$PROXY_IP" ] || {
+  echo "FAIL: mihomo Claude path does not match the proxy exit"
   exit 1
 }
+
+echo "OK: mihomo Claude path uses the proxy"
 ```
 
 Проверка, что не-Claude идёт напрямую:
@@ -379,10 +397,22 @@ grep -qx "ip=${EXPECTED_EXIT_IP}" /tmp/mihomo-trace.txt || {
 ```bash
 source "$HOME/.config/claude-proxy/env.sh"
 unset NO_PROXY no_proxy
-curl -sS --max-time 20 -x http://127.0.0.1:7890 https://ipinfo.io/json
+
+PROXY_IP="$(curl -sS --max-time 30 \
+  --proxy "http://${PROXY_HOST}:${PROXY_PORT}" \
+  --proxy-user "${PROXY_USER}:${PROXY_PASS}" \
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
+DIRECT_IP="$(curl --noproxy '*' -sS --max-time 20 https://ipinfo.io/ip 2>/dev/null)"
+
+[ -n "$PROXY_IP" ] && [ -n "$DIRECT_IP" ] && [ "$DIRECT_IP" != "$PROXY_IP" ] || {
+  echo "FAIL: non-Claude traffic does not go direct"
+  exit 1
+}
+
+echo "OK: non-Claude traffic goes direct"
 ```
 
-Ожидаемо: обычный IP машины, **не** `EXPECTED_EXIT_IP`. Если тут прокси-IP — правило `MATCH,DIRECT` сломано, остановись.
+Если тут прокси-адрес — правило `MATCH,DIRECT` сломано, остановись.
 
 ---
 
@@ -739,15 +769,26 @@ sudo launchctl bootstrap system "$SNI_PLIST"
 Проверка:
 
 ```bash
-sudo lsof -nP -iTCP:443 -sTCP:LISTEN
-curl --noproxy '*' -sS --max-time 20 --resolve claude.ai:443:127.0.0.1 \
-  https://claude.ai/cdn-cgi/trace | tee /tmp/sni-trace.txt
+source "$HOME/.config/claude-proxy/env.sh"
+unset NO_PROXY no_proxy
 
-grep -qx "ip=${EXPECTED_EXIT_IP}" /tmp/sni-trace.txt || {
-  echo "FAIL: SNI path did not use ${PROXY_HOST}"
+sudo lsof -nP -iTCP:443 -sTCP:LISTEN
+
+PROXY_IP="$(curl -sS --max-time 30 \
+  --proxy "http://${PROXY_FALLBACK_HOST}:${PROXY_PORT}" \
+  --proxy-user "${PROXY_USER}:${PROXY_PASS}" \
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
+
+SNI_IP="$(curl --noproxy '*' -sS --max-time 20 --resolve claude.ai:443:127.0.0.1 \
+  https://claude.ai/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p')"
+
+[ -n "$PROXY_IP" ] && [ "$SNI_IP" = "$PROXY_IP" ] || {
+  echo "FAIL: SNI path does not match the proxy exit"
   sudo tail -30 /var/log/claude-sni.err.log
   exit 1
 }
+
+echo "OK: SNI path uses the proxy"
 ```
 
 Если не работает — смотри `/var/log/claude-sni.err.log` и `/var/log/claude-sni.log`. Частая причина: неверные креды или 443 занят.
@@ -772,7 +813,7 @@ const ADDR = process.env.LISTEN_ADDR || '127.0.0.1';
 const PORT = parseInt(process.env.LISTEN_PORT || '5354', 10);
 const ANSWER = (process.env.ANSWER_IP || '127.0.0.1').split('.').map(Number);
 const FORWARD = (process.env.FORWARD || 'false') === 'true';
-const UPSTREAM = process.env.UPSTREAM || '1.1.1.1';
+const UPSTREAM = process.env.UPSTREAM || 'dns.google';
 const UPSTREAM_PORT = parseInt(process.env.UPSTREAM_PORT || '53', 10);
 const TTL = 1;
 
@@ -1040,7 +1081,7 @@ done
 dig +short "zz$(date +%s).claude.ai" A
 ```
 
-Ожидаемо: `127.0.0.1` или пусто/таймаут. **Не** публичный IP. Если вернулся публичный IP — остановись, resolver не работает.
+Ожидаемо: `127.0.0.1` или пусто/таймаут. **Не** публичный адрес. Если вернулся публичный адрес — остановись, resolver не работает.
 
 ---
 
@@ -1123,17 +1164,18 @@ chmod +x "$APP_DIR/verify.sh"
 "$APP_DIR/verify.sh"
 ```
 
-Скрипт сам читает `~/.config/claude-proxy/env.sh`, сравнивает оба Claude-пути с
-`EXPECTED_EXIT_IP` и проверяет, что прямой IP другой. `dns-ts` проверяется
-только если включён Tailscale-путь (§17).
+Скрипт сам читает `~/.config/claude-proxy/env.sh`, берёт выходной адрес прокси
+напрямую, сравнивает с ним оба Claude-пути и проверяет, что обычный трафик
+выходит иначе. Ожидаемый адрес нигде не задаётся. `dns-ts` проверяется только
+если установлен телефонный путь (§17).
 
 Ожидаемо:
 
 - `sni`, `dns-local`, `mihomo` — `running`; `dns-ts` — если включён.
 - `claude.ai local -> 127.0.0.1`.
-- Оба `claude ->` — `EXPECTED_EXIT_IP`.
-- `other ->` — **не** `EXPECTED_EXIT_IP`.
-- IPv6 — fail или тот же прокси-IP, но **не** прямой IPv6.
+- Оба `claude ->` — одинаковый адрес, и он же у `proxy ->`.
+- `other ->` — **другой** адрес.
+- IPv6 — fail или тот же адрес, но **не** прямой IPv6.
 - В конце — `RESULT: all checks passed`.
 
 ---
@@ -1178,7 +1220,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.local.claude-sni.plis
 sleep 1
 ```
 
-Ожидаемо: ошибка соединения. Если `curl` вернул публичный IP — утечка, остановись.
+Ожидаемо: ошибка соединения. Если `curl` вернул публичный адрес — утечка, остановись.
 
 ### 16.3. DNS упал
 
@@ -1197,7 +1239,7 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.local.claude-
 sleep 1
 ```
 
-Ожидаемо: пусто или `127.0.0.1`, но не публичный IP.
+Ожидаемо: пусто или `127.0.0.1`, но не публичный адрес.
 
 ### 16.4. IPv6
 
@@ -1214,7 +1256,7 @@ source "$HOME/.config/claude-proxy/env.sh"
 "$APP_DIR/verify.sh"
 ```
 
-Все демоны снова `running`, оба Claude-пути дают `EXPECTED_EXIT_IP`, прямой IP — другой.
+Все демоны снова `running`, оба Claude-пути дают одинаковый внешний адрес, обычный трафик — другой.
 
 ---
 
@@ -1229,7 +1271,7 @@ if [ ! -x "$TS_BIN" ]; then
   echo "Tailscale not installed; skip"
 else
   TS_IP="$("$TS_BIN" ip -4 2>/dev/null | head -1)"
-  echo "TS_IP=$TS_IP"
+  echo "Tailscale address detected"
 fi
 ```
 
@@ -1242,14 +1284,6 @@ source "$HOME/.config/claude-proxy/env.sh"
 TS_BIN="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 TS_IP="$("$TS_BIN" ip -4 2>/dev/null | head -1)"
 [ -n "$TS_IP" ] || { echo "TS_IP is empty; skip Tailscale section"; exit 1; }
-
-# Сохрани IP в env, чтобы verify.sh проверял телефонный путь.
-ENV_FILE="$HOME/.config/claude-proxy/env.sh"
-grep -v '^TAILSCALE_IP=' "$ENV_FILE" > "$ENV_FILE.tmp"
-printf 'TAILSCALE_IP="%s"\n' "$TS_IP" >> "$ENV_FILE.tmp"
-mv "$ENV_FILE.tmp" "$ENV_FILE"
-chmod 600 "$ENV_FILE"
-source "$ENV_FILE"
 
 sudo tee /Library/LaunchDaemons/com.local.claude-dns-ts.plist >/dev/null <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1266,8 +1300,6 @@ sudo tee /Library/LaunchDaemons/com.local.claude-dns-ts.plist >/dev/null <<EOF
     <string>${TS_IP}</string>
     <key>LISTEN_PORT</key>
     <string>53</string>
-    <key>UPSTREAM</key>
-    <string>1.1.1.1</string>
   </dict>
   <key>KeepAlive</key>
   <true/>
@@ -1304,7 +1336,7 @@ dig +short @"$TS_IP" -p 53 claude.ai A
 
 Ожидаемо: `$TS_IP`.
 
-В Tailscale admin → DNS добавь nameserver `$TS_IP` для устройств, которым нужен телефонный путь. Если Tailscale IP изменился — обнови plist и admin DNS.
+В Tailscale admin → DNS добавь nameserver `$TS_IP` для устройств, которым нужен телефонный путь. Если Tailscale-адрес изменился — обнови plist и admin DNS.
 
 **Важно:** если на Mac стоит другой VPN (например, Sota), проверь, что маршрут до `$TS_IP` идёт в Tailscale-интерфейс, а не в чужой `utun`:
 
@@ -1372,7 +1404,7 @@ Node удаляй только если он был поставлен этим 
 - Не добавляй `DIRECT` в группу `CLAUDE`. Не меняй `/etc/resolver` на публичный DNS.
 - Не отключай демоны «на время»: без них Claude может уйти напрямую.
 - Проверь, что тариф вашего прокси-провайдера разрешает второе одновременное подключение. Если нет — второй Mac будет конфликтовать с первым.
-- Это не гарантия от бана Anthropic. Контур защищает только от утечки реального IP; решение о бане принимает Anthropic.
+- Это не гарантия от бана Anthropic. Контур защищает только от утечки реального адреса; решение о бане принимает Anthropic.
 
 ---
 
@@ -1380,9 +1412,9 @@ Node удаляй только если он был поставлен этим 
 
 - [ ] `mihomo` запущен, порт `7890` слушает.
 - [ ] `CLAUDE` содержит только `proxy-primary`/`proxy-fallback`, без `DIRECT`.
-- [ ] `curl -x http://127.0.0.1:7890 https://claude.ai/cdn-cgi/trace` → `EXPECTED_EXIT_IP`.
-- [ ] `curl https://claude.ai/cdn-cgi/trace` (без proxy) → `EXPECTED_EXIT_IP` через DNS/SNI.
-- [ ] `curl https://ipinfo.io/json` → не `EXPECTED_EXIT_IP`.
+- [ ] `curl -x http://127.0.0.1:7890 https://claude.ai/cdn-cgi/trace` → тот же адрес, что у прямого запроса через прокси.
+- [ ] `curl https://claude.ai/cdn-cgi/trace` (без proxy) → тот же адрес через DNS/SNI.
+- [ ] `curl https://ipinfo.io/json` → другой адрес.
 - [ ] `dig +short claude.ai` → `127.0.0.1`.
 - [ ] SNI слушает `443`, DNS слушает `5354`.
 - [ ] `/etc/resolver` содержит только четыре Claude-домена.
@@ -1398,10 +1430,10 @@ Node удаляй только если он был поставлен этим 
 
 - **mihomo не слушает 7890.** Проверь `~/.local/bin/mihomo -t -d ~/.config/mihomo`, затем `~/Library/Logs/mihomo.err.log`.
 - **443 занят.** `sudo lsof -nP -iTCP:443 -sTCP:LISTEN`; освободи порт или останови конфликтующий сервис.
-- **`claude.ai` резолвится в публичный IP.** Проверь `/etc/resolver/claude.ai`, `dig +short @127.0.0.1 -p 5354 claude.ai`, затем `sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder`.
+- **`claude.ai` резолвится в публичный адрес.** Проверь `/etc/resolver/claude.ai`, `dig +short @127.0.0.1 -p 5354 claude.ai`, затем `sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder`.
 - **Chrome игнорирует resolver.** Проверь `chrome://policy` → `DnsOverHttpsMode=off`; перезапусти Chrome; убедись, что нет proxy-расширения.
 - **SNI пишет `proxy status: HTTP/1.1 407`.** Неверные креды в `sni-proxy.js`; проверь env и файл, не выводя пароль.
-- **SNI/mihomo получает `HTTP/1.1 500` с `socks connect ... reset`.** Это ошибка на стороне провайдера: его edge не доходит до выходного IP. Проверь линию в панели и напиши в поддержку; конфиг тут ни при чём.
-- **Провайдер ротирует выходной IP.** Контур fail-closed рассчитан на статический IP. Закрепи статический выход или возьми другую линию, иначе `EXPECTED_EXIT_IP` будет мигать.
-- **Tailscale DNS падает с `EADDRNOTAVAIL`.** IP не назначен интерфейсу или другой VPN (Sota) увёл маршрут; проверь `ifconfig` и `route -n get <TS_IP>`.
+- **SNI/mihomo получает `HTTP/1.1 500` с `socks connect ... reset`.** Это ошибка на стороне провайдера: его edge не доходит до выходного адреса. Проверь линию в панели и напиши в поддержку; конфиг тут ни при чём.
+- **Провайдер ротирует выход.** Контур сравнивает пути между собой; при ротации адрес может меняться между запросами и проверка будет мигать. Лучше статический выход или липкая сессия.
+- **Tailscale DNS падает с `EADDRNOTAVAIL`.** адрес не назначен интерфейсу или другой VPN (Sota) увёл маршрут; проверь `ifconfig` и `route -n get <TS_IP>`.
 - **`claude` не видит прокси.** Открой новый shell; проверь `type claude`; функция должна быть в `~/.zshrc` или `~/.bash_profile`.

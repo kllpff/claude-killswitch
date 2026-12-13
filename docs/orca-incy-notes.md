@@ -17,13 +17,13 @@ Orca Chat запускает Claude Code напрямую, не через ин�
 
 ```bash
 curl --noproxy '*' -sS https://claude.ai/cdn-cgi/trace
-# ip=<IP вашего прокси>
+# в ответе смотрим строку ip=
 ```
 
 ## incy
 
-incy перехватывает DNS (fake-IP `240.0.1.28`) и очищает системный прокси,
-поэтому system-wide DNS/SNI-путь ломается, и Claude может уйти через VPN-IP.
+incy перехватывает DNS (fake-IP) и очищает системный прокси,
+поэтому system-wide DNS/SNI-путь ломается, и Claude может уйти через VPN-адрес.
 
 Варианты:
 
@@ -36,7 +36,7 @@ incy перехватывает DNS (fake-IP `240.0.1.28`) и очищает с�
 ## Связка Mac ↔ домашний ПК
 
 - **Remote Orca Server** (beta): оба Orca + Tailscale в одном tailnet; на ПК
-  Settings → Remote Orca Servers → New Link → Tailscale IP → Generate Access
+  Settings → Remote Orca Servers → New Link → Tailscale-адрес → Generate Access
   Link; на Mac — Add Server → вставить ссылку.
 - **SSH worktrees**: Mac владеет UI, ПК — SSH target; на Mac Settings → SSH →
   Add Target.

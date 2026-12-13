@@ -2,7 +2,7 @@
 
 Документация и runbook для fail-closed контура Claude на macOS: Claude-трафик
 уходит только через ваш HTTP CONNECT-прокси (в примерах — Proxy302), без
-DIRECT-фолбэка. Никакая конкретная линия, IP или креды в репозитории не зашиты.
+DIRECT-фолбэка. Никакая конкретная линия, адрес или креды в репозитории не зашиты.
 
 > **Агенту:** начни с [`AGENTS.md`](AGENTS.md) — там порядок чтения, стоп-условия
 > и критерии готовности. Дальше — `runbooks/RULES.md` и
@@ -28,15 +28,13 @@ curl -L https://github.com/kllpff/claude-killswitch/archive/refs/heads/main.tar.
   другом Mac: mihomo, системный прокси, SNI-прокси, локальный DNS,
   `/etc/resolver`, Chrome DoH, проверки и откат.
 - `runbooks/RULES.md` — инварианты контура.
-- `runbooks/verify.sh` — быстрая проверка демонов, DNS и выходного IP.
+- `runbooks/verify.sh` — быстрая проверка демонов, DNS и выходного адреса.
 - `runbooks/cleanup-macos.md` — сценарий полной локальной чистки Claude/Anthropic
   для агента (триггер: «запусти сценарий чистки»).
 - `runbooks/clean-claude.sh` — скрипт чистки: dry-run, бэкап, удаление хвостов
   Claude Code/Desktop, Keychain и опционально cookies Chrome.
-- `docs/claude-guide.html` — исходник PDF-памятки.
-- `docs/Claude-гайд.pdf` — готовая PDF-памятка.
 - `docs/orca-incy-notes.md` — заметки по Orca, incy и удалённой связке.
-- `configs/env.example.sh` — шаблон env: хост, порт, креды и `EXPECTED_EXIT_IP`.
+- `configs/env.example.sh` — шаблон env: хост, порт и креды прокси.
 - `configs/mihomo.example.yaml` — пример конфига mihomo с заглушками.
 - `configs/claude-settings.example.json` — пример `~/.claude/settings.json`
   с proxy env.
@@ -49,20 +47,21 @@ Claude / Chrome / Claude Code
   └─ DNS claude.* -> 127.0.0.1:5354 -> SNI :443 -> PROXY_FALLBACK_HOST:PROXY_PORT
 ```
 
-Оба пути должны заканчиваться на одном статическом `EXPECTED_EXIT_IP`. Если
-любой слой упал — Claude должен упасть, а не уйти напрямую.
+Оба пути должны выходить через один и тот же прокси. Выходной адрес нигде не
+задаётся: скрипт берёт его запросом через прокси и сравнивает пути между собой.
+Если любой слой упал — Claude должен упасть, а не уйти напрямую.
 
 ## Провайдер
 
-Подойдёт любой HTTP CONNECT-прокси с Basic auth и **статическим** выходным IP.
-Proxy302 — просто пример. Строку (host, port, user, pass) берёшь в панели
-провайдера, выходной IP — из ответа `https://claude.ai/cdn-cgi/trace`.
+Подойдёт любой HTTP CONNECT-прокси с Basic auth. Proxy302 — просто пример.
+Строку (host, port, user, pass) берёшь в панели провайдера; больше ничего
+заранее знать не нужно.
 
 ## Креды
 
-В репозитории нет реальных кред, IP и имён хостов. В шаблонах стоят заглушки
-`__PROXY_*__` и `__EXPECTED_EXIT_IP__`. Реальные значения держи только в
-локальных файлах с правами `600`; не коммить и не печатать в чат/логи.
+В репозитории нет реальных кред и адресов. В шаблонах стоят заглушки
+`__PROXY_*__`. Реальные значения держи только в локальных файлах с правами
+`600`; не коммить и не печатать в чат/логи.
 
 ## Быстрый старт
 

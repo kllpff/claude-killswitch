@@ -19,14 +19,11 @@ dns:
   fake-ip-filter:
     - "*.lan"
     - "*.local"
-  default-nameserver:
-    - 1.1.1.1
-    - 8.8.8.8
   nameserver:
-    - https://1.1.1.1/dns-query
+    - https://cloudflare-dns.com/dns-query
     - https://dns.google/dns-query
   proxy-server-nameserver:
-    - https://1.1.1.1/dns-query
+    - https://cloudflare-dns.com/dns-query
     - https://dns.google/dns-query
 
 proxies:
